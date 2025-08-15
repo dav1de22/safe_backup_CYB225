@@ -2,7 +2,12 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 use std::path::{Path, PathBuf};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use time::{OffsetDateTime};
+
+// Windows-safe timestamp format (no colons)
+static TS_FORMAT: once_cell::sync::Lazy<Vec<time::format_description::FormatItem<'static>>> = once_cell::sync::Lazy::new(|| {
+    time::format_description::parse("%Y-%m-%dT%H_%M_%S.%fZ").expect("timestamp format should parse")
+});
 use fs_err as fs;
 use path_absolutize::Absolutize;
 use crate::fsx::{atomic_copy, atomic_overwrite, ensure_within, read_to_string_lossy};
@@ -20,7 +25,13 @@ fn make_backup_id(original: &Path) -> Result<String> {
     let mut hasher = Sha256::new();
     hasher.update(abs.as_os_str().to_string_lossy().as_bytes());
     let hash = hex::encode(hasher.finalize());
-    let ts = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_else(|_| "now".into());
+    // Use a Windows-safe timestamp format (no colons)
+    let now = OffsetDateTime::now_utc();
+    let ts = format!(
+        "{:04}-{:02}-{:02}T{:02}_{:02}_{:02}Z",
+        now.year(), now.month() as u8, now.day(),
+        now.hour(), now.minute(), now.second()
+    );
     let base = original.file_name().and_then(|s| s.to_str()).unwrap_or("file");
     Ok(format!("{hash}__{ts}__{base}"))
 }
